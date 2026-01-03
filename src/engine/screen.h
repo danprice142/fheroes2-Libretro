@@ -258,6 +258,8 @@ namespace fheroes2
         // nullptr input parameter is used to reset palette to default one.
         void changePalette( const uint8_t * palette = nullptr, const bool forceDefaultPaletteUpdate = false ) const;
 
+        const uint8_t * getCurrentPalette() const;
+
         Size screenSize() const
         {
             return _screenSize;
@@ -337,6 +339,12 @@ namespace fheroes2
         void keepInScreenArea( const bool value )
         {
             _keepInScreenArea = value;
+        }
+
+        // Get cursor info for libretro rendering
+        const Sprite & getCursorImage() const
+        {
+            return _image;
         }
 
     protected:

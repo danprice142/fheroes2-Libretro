@@ -49,7 +49,8 @@
 namespace
 {
     // Anim2 directory is used in Russian Buka version of the game.
-    std::array<std::string, 4> videoDir = { "anim", "anim2", System::concatPath( "heroes2", "anim" ), "data" };
+    // DATA (uppercase) added for Windows installations that have uppercase folder names.
+    std::array<std::string, 5> videoDir = { "anim", "anim2", System::concatPath( "heroes2", "anim" ), "data", "DATA" };
 
     void playAudio( const std::vector<std::vector<uint8_t>> & audioChannels )
     {

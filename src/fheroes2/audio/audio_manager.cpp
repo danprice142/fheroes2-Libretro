@@ -91,7 +91,7 @@ namespace
 
     std::string getExternalMusicFile( const int musicTrackId )
     {
-        static const std::vector<std::string> musicDirectories = []() {
+        const std::vector<std::string> musicDirectories = []() {
             std::vector<std::string> result;
 
             for ( const std::string & dir : Settings::GetRootDirs() ) {
@@ -100,6 +100,13 @@ namespace
                 if ( System::IsDirectory( fullDirectoryPath ) ) {
                     result.emplace_back( std::move( fullDirectoryPath ) );
                 }
+
+#if defined( TARGET_LIBRETRO )
+                fullDirectoryPath = System::concatPath( System::concatPath( dir, "fheroes2" ), "music" );
+                if ( System::IsDirectory( fullDirectoryPath ) ) {
+                    result.emplace_back( std::move( fullDirectoryPath ) );
+                }
+#endif
             }
 
             return result;
@@ -117,7 +124,7 @@ namespace
             return iter->second;
         }
 
-        const auto tryMusicFileType = [musicTrackId]( MusicFileType & musicFileType ) -> std::string {
+        const auto tryMusicFileType = [musicTrackId, &musicDirectories]( MusicFileType & musicFileType ) -> std::string {
             std::string fullPath;
 
             std::string fileName = MUS::getFileName( musicTrackId, musicFileType.namingScheme, musicFileType.extension[0].c_str() );

@@ -74,6 +74,25 @@
 #include "view_world.h"
 #include "world.h"
 
+#include "puzzle.h"
+#include "route.h"
+#include "screen.h"
+#include "settings.h"
+#include "spell.h"
+
+#include "dialog.h"
+#include "game_mode.h"
+#include "translations.h"
+
+#ifdef TARGET_LIBRETRO
+#include "localevent_libretro.h"
+extern retro_log_printf_t log_cb;
+#endif
+#include "ui_dialog.h"
+#include "ui_tool.h"
+#include "view_world.h"
+#include "world.h"
+
 void Interface::AdventureMap::ShowPathOrStartMoveHero( Heroes * hero, const int32_t destinationIdx )
 {
     if ( hero == nullptr || !Maps::isValidAbsIndex( destinationIdx ) ) {
@@ -301,6 +320,27 @@ void Interface::AdventureMap::EventSystemDialog() const
 
 fheroes2::GameMode Interface::BaseInterface::EventExit()
 {
+#ifdef TARGET_LIBRETRO
+    const bool quitRequested = fheroes2::libretro::LibretroInput::instance().isQuitRequested();
+    static bool s_loggedEventExitState = false;
+    if ( !s_loggedEventExitState ) {
+        s_loggedEventExitState = true;
+        if ( log_cb ) {
+            log_cb( RETRO_LOG_INFO, "[fheroes2] BaseInterface::EventExit: quitRequested=%d\n", quitRequested ? 1 : 0 );
+        }
+    }
+
+    if ( quitRequested ) {
+        static bool s_loggedForcedQuit = false;
+        if ( !s_loggedForcedQuit ) {
+            s_loggedForcedQuit = true;
+            if ( log_cb ) {
+                log_cb( RETRO_LOG_INFO, "[fheroes2] BaseInterface::EventExit: forcing QUIT_GAME (frontend shutdown)\n" );
+            }
+        }
+        return fheroes2::GameMode::QUIT_GAME;
+    }
+#endif
 #if defined( __IPHONEOS__ )
     // iOS discourages to exit a running application.
     fheroes2::showStandardTextMessage( _( "Quit" ), _( "To exit fheroes2, press the Home button or swipe up." ), Dialog::OK );

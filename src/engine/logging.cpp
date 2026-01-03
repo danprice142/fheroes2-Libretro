@@ -73,7 +73,7 @@ namespace
 
 namespace Logging
 {
-#if defined( TARGET_NINTENDO_SWITCH ) || defined( _WIN32 )
+#if defined( TARGET_NINTENDO_SWITCH ) || ( defined( _WIN32 ) && !defined( TARGET_LIBRETRO ) )
     std::ofstream logFile;
     // This mutex protects operations with logFile
     std::mutex logMutex;
@@ -120,10 +120,10 @@ namespace Logging
         const std::scoped_lock<std::mutex> lock( logMutex );
 
         logFile.open( "fheroes2.log", std::ofstream::app );
-#elif defined( _WIN32 )
+#elif defined( _WIN32 ) && !defined( TARGET_LIBRETRO )
         const std::scoped_lock<std::mutex> lock( logMutex );
 
-        const std::string configDir = System::GetConfigDirectory( "fheroes2" );
+        const std::string configDir = System::concatPath( System::GetConfigDirectory( "fheroes2" ), "" );
 
         System::MakeDirectory( configDir );
 

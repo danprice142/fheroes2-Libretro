@@ -28,6 +28,9 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#ifdef TARGET_LIBRETRO
+#include "fheroes2_vfs.h"
+#endif
 #include <iterator>
 #include <list>
 #include <map>
@@ -675,6 +678,20 @@ private:
     template <typename T>
     T getUint()
     {
+#ifdef TARGET_LIBRETRO
+        if ( !_vfsFile.isOpen() ) {
+            return 0;
+        }
+
+        T v;
+
+        if ( _vfsFile.read( &v, sizeof( T ), 1 ) != 1 ) {
+            setFail();
+            return 0;
+        }
+
+        return v;
+#else
         if ( !_file ) {
             return 0;
         }
@@ -688,11 +705,21 @@ private:
         }
 
         return v;
+#endif
     }
 
     template <typename T>
     void putUint( const T v )
     {
+#ifdef TARGET_LIBRETRO
+        if ( !_vfsFile.isOpen() ) {
+            return;
+        }
+
+        if ( _vfsFile.write( &v, sizeof( T ), 1 ) != 1 ) {
+            setFail();
+        }
+#else
         if ( !_file ) {
             return;
         }
@@ -700,11 +727,16 @@ private:
         if ( std::fwrite( &v, sizeof( T ), 1, _file.get() ) != 1 ) {
             setFail();
         }
+#endif
     }
 
+#ifdef TARGET_LIBRETRO
+    fheroes2::vfs::File _vfsFile;
+#else
     static int closeFile( std::FILE * f );
 
     std::unique_ptr<std::FILE, int ( * )( std::FILE * )> _file{ nullptr, closeFile };
+#endif
 };
 
 namespace fheroes2

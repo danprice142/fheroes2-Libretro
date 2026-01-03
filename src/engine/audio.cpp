@@ -35,6 +35,7 @@
 #include <utility>
 #include <variant>
 
+#ifndef TARGET_LIBRETRO
 // Managing compiler warnings for SDL headers
 #if defined( __GNUC__ )
 #pragma GCC diagnostic push
@@ -54,6 +55,12 @@
 #if defined( __GNUC__ )
 #pragma GCC diagnostic pop
 #endif
+#else
+// Libretro stubs for SDL audio types
+#define AUDIO_S16SYS 0x8010
+#define MIX_MAX_VOLUME 128
+ #define SDL_MIXER_VERSION_ATLEAST( X, Y, Z ) 0
+#endif
 
 #include "core.h"
 #include "dir.h"
@@ -61,6 +68,11 @@
 #include "system.h"
 #include "thread.h"
 #include "timing.h"
+
+#ifdef TARGET_LIBRETRO
+ #include "localevent_libretro.h"
+ extern retro_log_printf_t log_cb;
+#endif
 
 namespace
 {
@@ -698,16 +710,74 @@ void Audio::Init()
     savedMixerVolume = 0;
     savedMusicVolume = 0;
 
+#ifndef TARGET_LIBRETRO
     musicRestartManager.createWorker();
 
     Mix_ChannelFinished( channelFinished );
     Mix_HookMusicFinished( musicFinished );
+#endif
 
     isInitialized = true;
 }
 
 void Audio::Quit()
 {
+#ifdef TARGET_LIBRETRO
+    if ( log_cb ) {
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] begin\n" );
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] attempting audioMutex try_lock...\n" );
+    }
+
+    std::unique_lock<std::recursive_mutex> audioLock( audioMutex, std::try_to_lock );
+    if ( !audioLock.owns_lock() ) {
+        if ( log_cb ) {
+            log_cb( RETRO_LOG_WARN, "[fheroes2] [AUDIO::Quit] audioMutex is busy -> forcing isInitialized=false and returning (avoid shutdown hang)\n" );
+        }
+        mixerChannelCount = 0;
+        isInitialized = false;
+        return;
+    }
+
+    if ( log_cb ) {
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] audioMutex acquired\n" );
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] isInitialized=%d\n", isInitialized ? 1 : 0 );
+    }
+
+    if ( !isInitialized ) {
+        if ( log_cb ) {
+            log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] already uninitialized -> return\n" );
+        }
+        return;
+    }
+
+    if ( log_cb ) {
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] libretro shutdown path: skipping Music::Stop/Mixer::Stop/Mix_* teardown\n" );
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] clearing finished samples/music...\n" );
+    }
+
+    soundSampleManager.clearFinishedSamples();
+    if ( log_cb ) {
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] soundSampleManager.clearFinishedSamples done\n" );
+    }
+
+    musicTrackManager.clearFinishedMusic();
+    if ( log_cb ) {
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] musicTrackManager.clearFinishedMusic done\n" );
+    }
+
+    musicTrackManager.clearMusicDB();
+    if ( log_cb ) {
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] musicTrackManager.clearMusicDB done\n" );
+    }
+
+    mixerChannelCount = 0;
+    isInitialized = false;
+
+    if ( log_cb ) {
+        log_cb( RETRO_LOG_INFO, "[fheroes2] [AUDIO::Quit] end\n" );
+    }
+    return;
+#endif
     {
         const std::scoped_lock<std::recursive_mutex> lock( audioMutex );
 
@@ -733,19 +803,23 @@ void Audio::Quit()
         musicTrackManager.clearFinishedMusic();
         musicTrackManager.clearMusicDB();
 
+#ifndef TARGET_LIBRETRO
         Mix_CloseAudio();
         Mix_Quit();
+#endif
 
         mixerChannelCount = 0;
 
         isInitialized = false;
     }
 
+#ifndef TARGET_LIBRETRO
     // We can't hold the audioMutex here because if MusicRestartManager's working
     // thread is already waiting on it, then there will be a deadlock while waiting
     // for it to join. The Mix_HookMusicFinished()'s callback can no longer be called
     // at the moment because it has been already unregistered.
     musicRestartManager.stopWorker();
+#endif
 }
 
 void Audio::Mute()

@@ -66,7 +66,7 @@ enum
     DBG_ALL_TRACE = DBG_ENGINE_TRACE | DBG_GAME_TRACE | DBG_BATTLE_TRACE | DBG_AI_TRACE | DBG_NETWORK_TRACE | DBG_OTHER_TRACE
 };
 
-#if defined( TARGET_NINTENDO_SWITCH ) || defined( _WIN32 )
+#if defined( TARGET_NINTENDO_SWITCH ) || ( defined( _WIN32 ) && !defined( TARGET_LIBRETRO ) )
 #include <fstream>
 #include <mutex>
 
@@ -94,7 +94,7 @@ namespace Logging
     bool isTextSupportModeEnabled();
 }
 
-#if defined( _WIN32 ) && defined( WITH_DEBUG )
+#if defined( _WIN32 ) && defined( WITH_DEBUG ) && !defined( TARGET_LIBRETRO )
 #define COUT( x )                                                                                                                                                        \
     {                                                                                                                                                                    \
         const std::scoped_lock<std::mutex> _logfile_lock( Logging::logMutex ); /* The name was chosen on purpose to avoid name collisions with outer code blocks. */     \
@@ -103,7 +103,7 @@ namespace Logging
         Logging::logFile.flush();                                                                                                                                        \
         std::cerr << x << std::endl;                                                                                                                                     \
     }
-#elif defined( TARGET_NINTENDO_SWITCH ) || defined( _WIN32 )
+#elif defined( TARGET_NINTENDO_SWITCH ) || ( defined( _WIN32 ) && !defined( TARGET_LIBRETRO ) )
 #define COUT( x )                                                                                                                                                        \
     {                                                                                                                                                                    \
         const std::scoped_lock<std::mutex> _logfile_lock( Logging::logMutex ); /* The name was chosen on purpose to avoid name collisions with outer code blocks. */     \

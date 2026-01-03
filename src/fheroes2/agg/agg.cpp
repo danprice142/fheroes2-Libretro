@@ -31,6 +31,11 @@
 #include "settings.h"
 #include "tools.h"
 
+#ifdef TARGET_LIBRETRO
+#include "libretro.h"
+extern retro_log_printf_t log_cb;
+#endif
+
 namespace
 {
     fheroes2::AGGFile heroes2_agg;
@@ -39,6 +44,15 @@ namespace
 
 std::vector<uint8_t> AGG::getDataFromAggFile( const std::string & key, const bool ignoreExpansion )
 {
+#ifdef TARGET_LIBRETRO
+    static bool firstCall = true;
+    if ( firstCall && log_cb ) {
+        log_cb( RETRO_LOG_INFO, "[AGG] getDataFromAggFile: heroes2_agg.isGood()=%d heroes2x_agg.isGood()=%d\n",
+                heroes2_agg.isGood() ? 1 : 0, heroes2x_agg.isGood() ? 1 : 0 );
+        firstCall = false;
+    }
+#endif
+
     if ( !ignoreExpansion && heroes2x_agg.isGood() ) {
         // Make sure that the below container is not const and not a reference
         // so returning it from the function will invoke a move constructor instead of copy constructor.
@@ -47,7 +61,13 @@ std::vector<uint8_t> AGG::getDataFromAggFile( const std::string & key, const boo
             return buf;
     }
 
-    return heroes2_agg.read( key );
+    std::vector<uint8_t> result = heroes2_agg.read( key );
+#ifdef TARGET_LIBRETRO
+    if ( result.empty() && log_cb ) {
+        log_cb( RETRO_LOG_ERROR, "[AGG] getDataFromAggFile: '%s' not found in EITHER AGG file!\n", key.c_str() );
+    }
+#endif
+    return result;
 }
 
 AGG::AGGInitializer::AGGInitializer()

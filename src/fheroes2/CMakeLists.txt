@@ -24,7 +24,73 @@ add_compile_options("$<$<COMPILE_LANG_AND_ID:C,AppleClang,Clang,GNU>:${GNU_CC_WA
 add_compile_options("$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang,GNU>:${GNU_CXX_WARN_OPTS}>")
 add_compile_options("$<$<OR:$<COMPILE_LANG_AND_ID:C,MSVC>,$<COMPILE_LANG_AND_ID:CXX,MSVC>>:${MSVC_CC_WARN_OPTS}>")
 
-if(MACOS_APP_BUNDLE)
+if(ENABLE_LIBRETRO)
+	# Build as libretro core (shared library)
+	file(GLOB LIBRETRO_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/libretro/*.cpp)
+	
+	# Exclude fheroes2.cpp (contains main()) from libretro build
+	list(FILTER FHEROES2_SOURCES EXCLUDE REGEX ".*fheroes2\\.cpp$")
+	
+	add_library(fheroes2_libretro SHARED ${FHEROES2_SOURCES} ${LIBRETRO_SOURCES})
+	
+	target_compile_definitions(
+		fheroes2_libretro
+		PRIVATE
+		$<$<OR:$<COMPILE_LANG_AND_ID:C,MSVC>,$<COMPILE_LANG_AND_ID:CXX,MSVC>>:_CRT_SECURE_NO_WARNINGS>
+		$<$<CONFIG:Debug>:WITH_DEBUG>
+		TARGET_LIBRETRO
+		)
+	
+	set_target_properties(fheroes2_libretro PROPERTIES PREFIX "")
+	set_target_properties(fheroes2_libretro PROPERTIES OUTPUT_NAME "fheroes2_libretro")
+	
+	if(WIN32)
+		set_target_properties(fheroes2_libretro PROPERTIES SUFFIX ".dll")
+	elseif(APPLE)
+		set_target_properties(fheroes2_libretro PROPERTIES SUFFIX ".dylib")
+	else()
+		set_target_properties(fheroes2_libretro PROPERTIES SUFFIX ".so")
+		target_compile_options(fheroes2_libretro PRIVATE -fPIC)
+	endif()
+	
+	target_include_directories(
+		fheroes2_libretro
+		PRIVATE
+		${CMAKE_SOURCE_DIR}/src/libretro
+		agg
+		ai
+		army
+		audio
+		battle
+		campaign
+		castle
+		dialog
+		editor
+		game
+		gui
+		h2d
+		heroes
+		image
+		kingdom
+		maps
+		monster
+		resource
+		spell
+		system
+		world
+		)
+	
+	target_link_libraries(fheroes2_libretro engine)
+	
+	# Copy to project root
+	add_custom_command(
+		TARGET fheroes2_libretro POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy
+		$<TARGET_FILE:fheroes2_libretro>
+		${PROJECT_SOURCE_DIR}/$<TARGET_FILE_NAME:fheroes2_libretro>
+		)
+
+elseif(MACOS_APP_BUNDLE)
 	set(FHEROES2_ICON ${CMAKE_CURRENT_SOURCE_DIR}/../resources/fheroes2.icns)
 	set_source_files_properties(${FHEROES2_ICON} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
@@ -46,7 +112,7 @@ if(MACOS_APP_BUNDLE)
 	set_target_properties(fheroes2 PROPERTIES MACOSX_BUNDLE_ICON_FILE fheroes2.icns)
 	set_target_properties(fheroes2 PROPERTIES MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/../resources/Info.plist.in)
 	set_target_properties(fheroes2 PROPERTIES MACOSX_BUNDLE_SHORT_VERSION_STRING ${CMAKE_PROJECT_VERSION})
-else(MACOS_APP_BUNDLE)
+else()
 	cmake_path(
 		ABSOLUTE_PATH FHEROES2_DATA
 		BASE_DIRECTORY ${CMAKE_INSTALL_PREFIX}
@@ -79,36 +145,38 @@ else(MACOS_APP_BUNDLE)
 		)
 
 	install(TARGETS fheroes2 DESTINATION ${CMAKE_INSTALL_BINDIR})
-endif(MACOS_APP_BUNDLE)
+endif()
 
-target_include_directories(
-	fheroes2
-	PRIVATE
-	agg
-	ai
-	army
-	audio
-	battle
-	campaign
-	castle
-	dialog
-	editor
-	game
-	gui
-	h2d
-	heroes
-	image
-	kingdom
-	maps
-	monster
-	resource
-	spell
-	system
-	world
-	)
+if(NOT ENABLE_LIBRETRO)
+	target_include_directories(
+		fheroes2
+		PRIVATE
+		agg
+		ai
+		army
+		audio
+		battle
+		campaign
+		castle
+		dialog
+		editor
+		game
+		gui
+		h2d
+		heroes
+		image
+		kingdom
+		maps
+		monster
+		resource
+		spell
+		system
+		world
+		)
 
-target_link_libraries(
-	fheroes2
-	engine
-	${USE_SDL_VERSION}::${USE_SDL_VERSION}main
-	)
+	target_link_libraries(
+		fheroes2
+		engine
+		${USE_SDL_VERSION}::${USE_SDL_VERSION}main
+		)
+endif()

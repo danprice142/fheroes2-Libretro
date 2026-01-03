@@ -24,10 +24,16 @@
 #include "serialize.h"
 
 #include <algorithm>
+#include <cassert>
 #include <cstring>
 #include <ostream>
 #include <string>
 #include <string_view>
+
+#ifdef TARGET_LIBRETRO
+#include "libretro.h"
+extern retro_log_printf_t log_cb;
+#endif
 
 #ifdef __EMSCRIPTEN__
 #include <cstdio>
@@ -407,6 +413,15 @@ std::string_view ROStreamBuf::getStringView( const size_t size /* = 0 */ )
 
 bool StreamFile::open( const std::string & fn, const std::string & mode )
 {
+#ifdef TARGET_LIBRETRO
+    if ( _vfsFile.open( fn.c_str(), mode.c_str() ) ) {
+        setFail( false );
+        return true;
+    }
+    ERROR_LOG( "Error opening file " << fn )
+    setFail( true );
+    return false;
+#else
     _file.reset( std::fopen( fn.c_str(), mode.c_str() ) );
     // codechecker_false_positive [alpha.unix.Stream] Opened stream never closed. Potential resource leak
     if ( !_file ) {
@@ -416,15 +431,33 @@ bool StreamFile::open( const std::string & fn, const std::string & mode )
     setFail( !_file );
 
     return !fail();
+#endif
 }
 
 void StreamFile::close()
 {
+#ifdef TARGET_LIBRETRO
+    _vfsFile.close();
+#else
     _file.reset();
+#endif
 }
 
 size_t StreamFile::size()
 {
+#ifdef TARGET_LIBRETRO
+    if ( !_vfsFile.isOpen() ) {
+        return 0;
+    }
+
+    const int64_t len = _vfsFile.size();
+    if ( len < 0 ) {
+        setFail();
+        return 0;
+    }
+
+    return static_cast<size_t>( len );
+#else
     if ( !_file ) {
         return 0;
     }
@@ -456,10 +489,24 @@ size_t StreamFile::size()
     }
 
     return static_cast<size_t>( len );
+#endif
 }
 
 size_t StreamFile::tell()
 {
+#ifdef TARGET_LIBRETRO
+    if ( !_vfsFile.isOpen() ) {
+        return 0;
+    }
+
+    const int64_t pos = _vfsFile.tell();
+    if ( pos < 0 ) {
+        setFail();
+        return 0;
+    }
+
+    return static_cast<size_t>( pos );
+#else
     if ( !_file ) {
         return 0;
     }
@@ -472,10 +519,20 @@ size_t StreamFile::tell()
     }
 
     return static_cast<size_t>( pos );
+#endif
 }
 
 void StreamFile::seek( const size_t pos )
 {
+#ifdef TARGET_LIBRETRO
+    if ( !_vfsFile.isOpen() ) {
+        return;
+    }
+
+    if ( _vfsFile.seek( static_cast<int64_t>( pos ), SEEK_SET ) != 0 ) {
+        setFail();
+    }
+#else
     if ( !_file ) {
         return;
     }
@@ -483,10 +540,35 @@ void StreamFile::seek( const size_t pos )
     if ( std::fseek( _file.get(), static_cast<long>( pos ), SEEK_SET ) != 0 ) {
         setFail();
     }
+#endif
 }
 
 size_t StreamFile::sizeg()
 {
+#ifdef TARGET_LIBRETRO
+    if ( !_vfsFile.isOpen() ) {
+        return 0;
+    }
+
+    const int64_t pos = _vfsFile.tell();
+    if ( pos < 0 ) {
+        setFail();
+        return 0;
+    }
+
+    const int64_t len = _vfsFile.size();
+    if ( len < 0 ) {
+        setFail();
+        return 0;
+    }
+
+    if ( len < pos ) {
+        setFail();
+        return 0;
+    }
+
+    return static_cast<size_t>( len - pos );
+#else
     if ( !_file ) {
         return 0;
     }
@@ -525,10 +607,20 @@ size_t StreamFile::sizeg()
     }
 
     return static_cast<size_t>( len - pos );
+#endif
 }
 
 void StreamFile::skip( size_t size )
 {
+#ifdef TARGET_LIBRETRO
+    if ( !_vfsFile.isOpen() ) {
+        return;
+    }
+
+    if ( _vfsFile.seek( static_cast<int64_t>( size ), SEEK_CUR ) != 0 ) {
+        setFail();
+    }
+#else
     if ( !_file ) {
         return;
     }
@@ -536,6 +628,7 @@ void StreamFile::skip( size_t size )
     if ( std::fseek( _file.get(), static_cast<long int>( size ), SEEK_CUR ) != 0 ) {
         setFail();
     }
+#endif
 }
 
 uint8_t StreamFile::get8()
@@ -590,6 +683,41 @@ void StreamFile::putLE32( uint32_t v )
 
 std::vector<uint8_t> StreamFile::getRaw( const size_t size )
 {
+#ifdef TARGET_LIBRETRO
+    if ( !_vfsFile.isOpen() ) {
+        if ( log_cb ) {
+            log_cb( RETRO_LOG_ERROR, "[StreamFile::getRaw] File not open!\n" );
+        }
+        return {};
+    }
+
+    const size_t chunkSize = size > 0 ? size : sizeg();
+    if ( chunkSize == 0 ) {
+        if ( log_cb ) {
+            log_cb( RETRO_LOG_WARN, "[StreamFile::getRaw] chunkSize is 0 (size=%zu sizeg=%zu)\n", size, sizeg() );
+        }
+        return {};
+    }
+
+    std::vector<uint8_t> v( chunkSize, 0 );
+
+    // VFS read returns number of items read (bytesRead / size)
+    // So for read(buf, 1, chunkSize), it should return chunkSize
+    const size_t itemsRead = _vfsFile.read( v.data(), 1, chunkSize );
+    if ( log_cb && chunkSize > 100 ) {
+        log_cb( RETRO_LOG_DEBUG, "[StreamFile::getRaw] chunkSize=%zu itemsRead=%zu\n", chunkSize, itemsRead );
+    }
+    
+    if ( itemsRead != chunkSize ) {
+        if ( log_cb ) {
+            log_cb( RETRO_LOG_ERROR, "[StreamFile::getRaw] FAILED: expected=%zu got=%zu\n", chunkSize, itemsRead );
+        }
+        setFail();
+        return {};
+    }
+
+    return v;
+#else
     if ( !_file ) {
         return {};
     }
@@ -608,6 +736,7 @@ std::vector<uint8_t> StreamFile::getRaw( const size_t size )
     }
 
     return v;
+#endif
 }
 
 void StreamFile::putRaw( const void * ptr, size_t size )
@@ -617,6 +746,15 @@ void StreamFile::putRaw( const void * ptr, size_t size )
         return;
     }
 
+#ifdef TARGET_LIBRETRO
+    if ( !_vfsFile.isOpen() ) {
+        return;
+    }
+
+    if ( _vfsFile.write( ptr, size, 1 ) != 1 ) {
+        setFail();
+    }
+#else
     if ( !_file ) {
         return;
     }
@@ -624,6 +762,7 @@ void StreamFile::putRaw( const void * ptr, size_t size )
     if ( std::fwrite( ptr, size, 1, _file.get() ) != 1 ) {
         setFail();
     }
+#endif
 }
 
 ROStreamBuf StreamFile::getStreamBuf( const size_t size /* = 0 */ )
@@ -638,6 +777,7 @@ std::string StreamFile::getString( const size_t size /* = 0 */ )
     return { buf.begin(), std::find( buf.begin(), buf.end(), 0 ) };
 }
 
+#ifndef TARGET_LIBRETRO
 int StreamFile::closeFile( std::FILE * f )
 {
 #ifdef __EMSCRIPTEN__
@@ -685,3 +825,4 @@ int StreamFile::closeFile( std::FILE * f )
 
     return res;
 }
+#endif

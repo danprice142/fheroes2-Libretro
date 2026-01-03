@@ -38,9 +38,10 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 #
 option(ENABLE_IMAGE "Enable the use of SDL_image (requires libpng)" OFF)
 option(ENABLE_TOOLS "Enable the build of additional tools" OFF)
+option(ENABLE_LIBRETRO "Build as a libretro core instead of standalone executable" OFF)
 
 # Available only on macOS
-cmake_dependent_option(MACOS_APP_BUNDLE "Create a Mac app bundle" OFF "APPLE" OFF)
+cmake_dependent_option(MACOS_APP_BUNDLE "Create a Mac app bundle" OFF "APPLE;NOT ENABLE_LIBRETRO" OFF)
 
 # Should not be available if we are creating a Mac app bundle
 cmake_dependent_option(GET_HOMM2_DEMO "Fetch and install the HoMM II demo data" OFF "NOT MACOS_APP_BUNDLE" OFF)
@@ -54,15 +55,36 @@ set_property(CACHE USE_SDL_VERSION PROPERTY STRINGS SDL2)
 #
 # Library & feature detection
 #
-find_package(${USE_SDL_VERSION} REQUIRED)
-find_package(${USE_SDL_VERSION}_mixer REQUIRED)
-find_package(ZLIB REQUIRED)
+if(NOT ENABLE_LIBRETRO)
+	find_package(${USE_SDL_VERSION} REQUIRED)
+	find_package(${USE_SDL_VERSION}_mixer REQUIRED)
+endif()
+
+# For libretro, fetch ZLIB if not found
+if(ENABLE_LIBRETRO)
+	find_package(ZLIB QUIET)
+	if(NOT ZLIB_FOUND)
+		include(FetchContent)
+		FetchContent_Declare(
+			zlib
+			GIT_REPOSITORY https://github.com/madler/zlib.git
+			GIT_TAG v1.3.1
+		)
+		set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+		FetchContent_MakeAvailable(zlib)
+		set(ZLIB_INCLUDE_DIR ${zlib_SOURCE_DIR} ${zlib_BINARY_DIR})
+		set(ZLIB_LIBRARY zlibstatic)
+		add_library(ZLIB::ZLIB ALIAS zlibstatic)
+	endif()
+else()
+	find_package(ZLIB REQUIRED)
+endif()
 find_package(Threads)
 
-if(ENABLE_IMAGE)
+if(ENABLE_IMAGE AND NOT ENABLE_LIBRETRO)
 	find_package(${USE_SDL_VERSION}_image REQUIRED)
 	find_package(PNG REQUIRED)
-endif(ENABLE_IMAGE)
+endif()
 
 #
 # Source files

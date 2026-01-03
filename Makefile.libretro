@@ -1,0 +1,211 @@
+###########################################################################
+#   fheroes2: https://github.com/ihhub/fheroes2                           #
+#   Copyright (C) 2024                                                    #
+#                                                                         #
+#   This program is free software; you can redistribute it and/or modify  #
+#   it under the terms of the GNU General Public License as published by  #
+#   the Free Software Foundation; either version 2 of the License, or     #
+#   (at your option) any later version.                                   #
+#                                                                         #
+#   This program is distributed in the hope that it will be useful,       #
+#   but WITHOUT ANY WARRANTY; without even the implied warranty of        #
+#   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         #
+#   GNU General Public License for more details.                          #
+#                                                                         #
+#   You should have received a copy of the GNU General Public License     #
+#   along with this program; if not, write to the                         #
+#   Free Software Foundation, Inc.,                                       #
+#   59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.             #
+###########################################################################
+
+# Makefile for building fheroes2 as a libretro core
+
+CORE_NAME = fheroes2
+
+# Detect platform
+ifeq ($(platform),)
+    platform = unix
+    ifeq ($(shell uname -s),)
+        platform = win
+    else ifneq ($(findstring MINGW,$(shell uname -s)),)
+        platform = win
+    else ifneq ($(findstring Darwin,$(shell uname -s)),)
+        platform = osx
+    else ifneq ($(findstring win,$(shell uname -s)),)
+        platform = win
+    endif
+endif
+
+# System type
+system_platform = unix
+ifeq ($(shell uname -s),)
+    EXE_EXT = .exe
+    system_platform = win
+else ifneq ($(findstring Darwin,$(shell uname -s)),)
+    system_platform = osx
+else ifneq ($(findstring MINGW,$(shell uname -s)),)
+    system_platform = win
+endif
+
+# Target triplet
+TARGET_NAME := $(CORE_NAME)_libretro
+
+# Directories
+LIBRETRO_DIR := src/libretro
+ENGINE_DIR := src/engine
+FHEROES2_DIR := src/fheroes2
+THIRDPARTY_DIR := src/thirdparty
+
+# Compiler flags
+CFLAGS :=
+CXXFLAGS :=
+LDFLAGS :=
+LIBS :=
+
+# Includes
+INCFLAGS := -I$(LIBRETRO_DIR) -I$(ENGINE_DIR) -I$(FHEROES2_DIR) -I$(THIRDPARTY_DIR)
+
+# Platform-specific settings
+ifeq ($(platform), unix)
+    TARGET := $(TARGET_NAME).so
+    fpic := -fPIC
+    SHARED := -shared -Wl,--version-script=$(LIBRETRO_DIR)/link.T -Wl,--no-undefined
+    CFLAGS += -DTARGET_LIBRETRO
+    CXXFLAGS += -DTARGET_LIBRETRO
+else ifeq ($(platform), linux-portable)
+    TARGET := $(TARGET_NAME).so
+    fpic := -fPIC -nostdlib
+    SHARED := -shared -Wl,--version-script=$(LIBRETRO_DIR)/link.T
+    CFLAGS += -DTARGET_LIBRETRO
+    CXXFLAGS += -DTARGET_LIBRETRO
+else ifeq ($(platform), osx)
+    TARGET := $(TARGET_NAME).dylib
+    fpic := -fPIC
+    SHARED := -dynamiclib
+    CFLAGS += -DTARGET_LIBRETRO
+    CXXFLAGS += -DTARGET_LIBRETRO
+    ifeq ($(arch),ppc)
+        CFLAGS += -DBIGENDIAN -D__ppc__
+        CXXFLAGS += -DBIGENDIAN -D__ppc__
+    endif
+    OSXVER = $(shell sw_vers -productVersion | cut -d. -f 1)
+    OSX_LT_MAVERICKS = $(shell [ $(OSXVER) -lt 10 ] && echo YES)
+    ifeq ($(OSX_LT_MAVERICKS), YES)
+        fpic += -mmacosx-version-min=10.1
+    endif
+else ifeq ($(platform), ios)
+    TARGET := $(TARGET_NAME)_ios.dylib
+    fpic := -fPIC
+    SHARED := -dynamiclib
+    CFLAGS += -DTARGET_LIBRETRO -DIOS
+    CXXFLAGS += -DTARGET_LIBRETRO -DIOS
+    ifeq ($(IOSSDK),)
+        IOSSDK := $(shell xcodebuild -version -sdk iphoneos Path)
+    endif
+    CC = clang -arch armv7 -isysroot $(IOSSDK)
+    CXX = clang++ -arch armv7 -isysroot $(IOSSDK)
+    OSXVER = $(shell sw_vers -productVersion | cut -d. -f 1)
+    OSX_LT_MAVERICKS = $(shell [ $(OSXVER) -lt 10 ] && echo YES)
+    ifeq ($(OSX_LT_MAVERICKS), YES)
+        CC += -miphoneos-version-min=5.0
+        CXX += -miphoneos-version-min=5.0
+        CFLAGS += -miphoneos-version-min=5.0
+        CXXFLAGS += -miphoneos-version-min=5.0
+    endif
+else ifeq ($(platform), android)
+    TARGET := $(TARGET_NAME).so
+    fpic := -fPIC
+    SHARED := -shared -Wl,--version-script=$(LIBRETRO_DIR)/link.T -Wl,--no-undefined
+    CFLAGS += -DTARGET_LIBRETRO -DANDROID
+    CXXFLAGS += -DTARGET_LIBRETRO -DANDROID
+else ifeq ($(platform), win)
+    TARGET := $(TARGET_NAME).dll
+    CC ?= gcc
+    CXX ?= g++
+    SHARED := -shared -static-libgcc -static-libstdc++ -Wl,--version-script=$(LIBRETRO_DIR)/link.T -Wl,--no-undefined
+    CFLAGS += -DTARGET_LIBRETRO
+    CXXFLAGS += -DTARGET_LIBRETRO
+    LDFLAGS += -lws2_32
+else ifeq ($(platform), vita)
+    TARGET := $(TARGET_NAME)_vita.a
+    CC = arm-vita-eabi-gcc
+    CXX = arm-vita-eabi-g++
+    AR = arm-vita-eabi-ar
+    CFLAGS += -DTARGET_LIBRETRO -DTARGET_PS_VITA -Wl,-q -Wall -O3
+    CXXFLAGS += -DTARGET_LIBRETRO -DTARGET_PS_VITA -Wl,-q -Wall -O3
+    STATIC_LINKING = 1
+else ifeq ($(platform), switch)
+    TARGET := $(TARGET_NAME)_switch.a
+    include $(DEVKITPRO)/libnx/switch_rules
+    CFLAGS += -DTARGET_LIBRETRO -DTARGET_NINTENDO_SWITCH -O3 -ffunction-sections -fdata-sections -fomit-frame-pointer -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft
+    CXXFLAGS += $(CFLAGS)
+    STATIC_LINKING = 1
+else
+    TARGET := $(TARGET_NAME).dll
+    CC ?= gcc
+    CXX ?= g++
+    SHARED := -shared -static-libgcc -static-libstdc++ -Wl,--version-script=$(LIBRETRO_DIR)/link.T -Wl,--no-undefined
+    CFLAGS += -DTARGET_LIBRETRO
+    CXXFLAGS += -DTARGET_LIBRETRO
+endif
+
+# Debug flags
+ifeq ($(DEBUG), 1)
+    CFLAGS += -O0 -g -DWITH_DEBUG
+    CXXFLAGS += -O0 -g -DWITH_DEBUG
+else
+    CFLAGS += -O3 -DNDEBUG
+    CXXFLAGS += -O3 -DNDEBUG
+endif
+
+# C++ standard
+CXXFLAGS += -std=c++17
+
+# Warnings
+CFLAGS += -Wall -Wextra
+CXXFLAGS += -Wall -Wextra
+
+# Add fpic
+CFLAGS += $(fpic)
+CXXFLAGS += $(fpic)
+
+# Add includes
+CFLAGS += $(INCFLAGS)
+CXXFLAGS += $(INCFLAGS)
+
+# Source files - libretro core
+LIBRETRO_SOURCES := \
+    $(LIBRETRO_DIR)/libretro.cpp \
+    $(LIBRETRO_DIR)/libretro_core.cpp
+
+# All source files
+SOURCES := $(LIBRETRO_SOURCES)
+
+# Object files
+OBJECTS := $(SOURCES:.cpp=.o)
+OBJECTS := $(OBJECTS:.c=.o)
+
+# Build rules
+all: $(TARGET)
+
+$(TARGET): $(OBJECTS)
+ifeq ($(STATIC_LINKING), 1)
+	$(AR) rcs $@ $(OBJECTS)
+else
+	$(CXX) $(fpic) $(SHARED) -o $@ $(OBJECTS) $(LDFLAGS) $(LIBS)
+endif
+
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+clean:
+	rm -f $(OBJECTS) $(TARGET)
+
+# Link script for versioning
+$(LIBRETRO_DIR)/link.T:
+	@echo "{ global: retro_*; local: *; };" > $@
+
+.PHONY: all clean

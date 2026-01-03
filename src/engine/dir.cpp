@@ -27,6 +27,8 @@
 
 #if defined( TARGET_PS_VITA )
 #include <psp2/io/dirent.h>
+#elif defined( TARGET_LIBRETRO )
+#include "fheroes2_vfs.h"
 #else
 #include <filesystem>
 #include <system_error>
@@ -75,7 +77,32 @@ namespace
         auto * const strCmp = strcasecmp;
 #endif
 
-#if defined( TARGET_PS_VITA )
+#if defined( TARGET_LIBRETRO )
+        // Use VFS directory operations for libretro
+        fheroes2::vfs::Directory dir;
+        if ( !dir.open( correctedPath.c_str() ) ) {
+            return;
+        }
+
+        while ( dir.readNext() ) {
+            const char * entryName = dir.getCurrentName();
+            if ( !entryName || dir.isCurrentDir() ) {
+                continue;
+            }
+
+            // Skip directories, only process files
+            const std::string fullPath = System::concatPath( correctedPath, entryName );
+            if ( System::IsDirectory( fullPath ) ) {
+                continue;
+            }
+
+            if ( !nameFilter( entryName, needExactMatch, filter, strCmp ) ) {
+                continue;
+            }
+
+            files.emplace_back( fullPath );
+        }
+#elif defined( TARGET_PS_VITA )
         // On PS Vita, getting a list of files using std::filesystem for some reason works much slower than using the native file system API
         class SceUIDWrapper
         {

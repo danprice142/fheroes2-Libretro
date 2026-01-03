@@ -59,6 +59,11 @@
 #pragma GCC diagnostic pop
 #endif
 
+#ifdef TARGET_LIBRETRO
+#include "localevent_libretro.h"
+extern retro_log_printf_t log_cb;
+#endif
+
 #include "audio.h"
 #include "image.h"
 #include "logging.h"
@@ -520,12 +525,17 @@ namespace EventProcessing
                     // An event when a user pressed a button on a keyboard. Not all buttons are supported. This event should be used mainly on Android devices.
                     break;
                 case SDL_QUIT:
+#ifdef TARGET_LIBRETRO
+                    DEBUG_LOG( DBG_ENGINE, DBG_INFO, "SDL_QUIT received under libretro. Forcing event handling to stop." )
+                    return false;
+#else
                     if ( allowExit ) {
                         // Try to perform clear exit to catch all memory leaks, for example.
                         return false;
                     }
                     processImmediately = false;
                     break;
+#endif
                 case SDL_APP_LOWMEMORY:
                     // According to SDL this event can only happen on Android or iOS.
                     // We need to deallocate some memory but we need to be careful not to deallocate images that are in use at the moment.
@@ -1235,6 +1245,18 @@ LocalEvent & LocalEvent::Get()
 
 bool LocalEvent::HandleEvents( const bool sleepAfterEventProcessing /* = true */, const bool allowExit /* = false */ )
 {
+#ifdef TARGET_LIBRETRO
+    if ( fheroes2::libretro::LibretroInput::instance().isQuitRequested() ) {
+        static bool s_loggedQuitInHandleEvents = false;
+        if ( !s_loggedQuitInHandleEvents ) {
+            s_loggedQuitInHandleEvents = true;
+            if ( log_cb ) {
+                log_cb( RETRO_LOG_INFO, "[fheroes2] LocalEvent::HandleEvents: quitRequested=1 -> returning false\n" );
+            }
+        }
+        return false;
+    }
+#endif
     // Event processing might be computationally heavy.
     // We want to make sure that we do not slow down by going into sleep mode when it is not needed.
     const fheroes2::Time eventProcessingTimer;

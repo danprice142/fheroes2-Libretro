@@ -59,6 +59,10 @@
 #include <vita2d.h>
 #endif
 
+#if defined( TARGET_LIBRETRO )
+#include "screen_libretro.h"
+#endif
+
 #include "image_palette.h"
 #include "logging.h"
 #include "math_tools.h"
@@ -428,6 +432,7 @@ namespace
     };
 #endif
 
+#if !defined( TARGET_LIBRETRO )
     class RenderCursor final : public fheroes2::Cursor
     {
     public:
@@ -589,6 +594,7 @@ namespace
             }
         }
     };
+#endif // !defined( TARGET_LIBRETRO )
 
 #if defined( TARGET_PS_VITA )
     class RenderEngine final : public fheroes2::BaseRenderEngine
@@ -829,6 +835,30 @@ namespace
         return false;
     }
 
+#if defined( TARGET_LIBRETRO )
+    // For libretro builds, use the LibretroRenderEngine from screen_libretro.cpp
+    // This ensures all rendering goes through the proper libretro pipeline
+    using RenderEngine = fheroes2::libretro::LibretroRenderEngine;
+
+    class RenderCursor final : public fheroes2::Cursor
+    {
+    public:
+        static RenderCursor * create()
+        {
+            return new RenderCursor;
+        }
+
+        void enableSoftwareEmulation( const bool ) override {}
+
+    private:
+        RenderCursor()
+        {
+            _emulation = true; // Always use software emulation for libretro
+        }
+    };
+#endif // TARGET_LIBRETRO
+
+#if !defined( TARGET_LIBRETRO )
     class RenderEngine final : public fheroes2::BaseRenderEngine, public BaseSDLRenderer
     {
     public:
@@ -1429,7 +1459,8 @@ namespace
             assert( isFullScreen() == BaseRenderEngine::isFullScreen() );
         }
     };
-#endif
+#endif // !defined( TARGET_LIBRETRO )
+#endif // !defined( TARGET_PS_VITA ) - closes #else at line 803
 }
 
 namespace fheroes2
@@ -1607,6 +1638,11 @@ namespace fheroes2
         currentPalette = ( palette == nullptr ) ? PALPalette( forceDefaultPaletteUpdate ) : palette;
 
         _engine->updatePalette( StandardPaletteIndexes() );
+    }
+
+    const uint8_t * Display::getCurrentPalette() const
+    {
+        return currentPalette;
     }
 
     bool Cursor::isFocusActive() const

@@ -34,6 +34,7 @@ target_compile_definitions(
 	$<$<CONFIG:Debug>:WITH_DEBUG>
 	$<$<BOOL:${ENABLE_IMAGE}>:WITH_IMAGE>
 	$<$<BOOL:${MACOS_APP_BUNDLE}>:MACOS_APP_BUNDLE>
+	$<$<BOOL:${ENABLE_LIBRETRO}>:TARGET_LIBRETRO>
 	)
 
 target_include_directories(
@@ -42,13 +43,27 @@ target_include_directories(
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
 	)
 
-target_link_libraries(
-	engine
-	smacker
-	${USE_SDL_VERSION}::${USE_SDL_VERSION}
-	${USE_SDL_VERSION}_mixer::${USE_SDL_VERSION}_mixer
-	$<$<BOOL:${ENABLE_IMAGE}>:${USE_SDL_VERSION}_image::${USE_SDL_VERSION}_image>
-	$<$<BOOL:${ENABLE_IMAGE}>:PNG::PNG>
-	Threads::Threads
-	ZLIB::ZLIB
+if(ENABLE_LIBRETRO)
+	target_include_directories(engine BEFORE PUBLIC $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/src/libretro>)
+	target_compile_options(engine PRIVATE 
+		$<$<CXX_COMPILER_ID:MSVC>:/FI${CMAKE_SOURCE_DIR}/src/libretro/sdl_stubs.h>
+		$<$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>>:-include${CMAKE_SOURCE_DIR}/src/libretro/sdl_stubs.h>
 	)
+	target_link_libraries(
+		engine
+		smacker
+		Threads::Threads
+		ZLIB::ZLIB
+		)
+else()
+	target_link_libraries(
+		engine
+		smacker
+		${USE_SDL_VERSION}::${USE_SDL_VERSION}
+		${USE_SDL_VERSION}_mixer::${USE_SDL_VERSION}_mixer
+		$<$<BOOL:${ENABLE_IMAGE}>:${USE_SDL_VERSION}_image::${USE_SDL_VERSION}_image>
+		$<$<BOOL:${ENABLE_IMAGE}>:PNG::PNG>
+		Threads::Threads
+		ZLIB::ZLIB
+		)
+endif()
