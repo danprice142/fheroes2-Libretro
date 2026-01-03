@@ -322,22 +322,7 @@ fheroes2::GameMode Interface::BaseInterface::EventExit()
 {
 #ifdef TARGET_LIBRETRO
     const bool quitRequested = fheroes2::libretro::LibretroInput::instance().isQuitRequested();
-    static bool s_loggedEventExitState = false;
-    if ( !s_loggedEventExitState ) {
-        s_loggedEventExitState = true;
-        if ( log_cb ) {
-            log_cb( RETRO_LOG_INFO, "[fheroes2] BaseInterface::EventExit: quitRequested=%d\n", quitRequested ? 1 : 0 );
-        }
-    }
-
     if ( quitRequested ) {
-        static bool s_loggedForcedQuit = false;
-        if ( !s_loggedForcedQuit ) {
-            s_loggedForcedQuit = true;
-            if ( log_cb ) {
-                log_cb( RETRO_LOG_INFO, "[fheroes2] BaseInterface::EventExit: forcing QUIT_GAME (frontend shutdown)\n" );
-            }
-        }
         return fheroes2::GameMode::QUIT_GAME;
     }
 #endif

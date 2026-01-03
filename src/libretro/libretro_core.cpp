@@ -88,6 +88,7 @@ static std::atomic<bool> should_quit{false};
 static std::recursive_mutex g_lifecycleMutex;
 static bool g_isUnloading{ false };
 static std::atomic<bool> g_shutdownInProgress{ false };
+ static std::atomic<bool> g_frontendShutdownRequested{ false };
 
 // Thread for game logic (fheroes2 has its own game loop)
 static std::unique_ptr<std::thread> game_thread;
@@ -112,6 +113,7 @@ namespace FHeroes2 {
     size_t getSaveStateSize();
     bool saveState(void* data, size_t size);
     bool loadState(const void* data, size_t size);
+    bool isGameThreadRunning();
 }
 
 void log(retro_log_level level, const char* fmt, ...)
@@ -499,6 +501,13 @@ void run()
         return;
     }
     if (!game_running) return;
+
+    if ( g_frontendShutdownRequested.exchange( false ) ) {
+        if ( environ_cb ) {
+            environ_cb( RETRO_ENVIRONMENT_SHUTDOWN, nullptr );
+        }
+        return;
+    }
     
     // Check for variable updates
     bool updated = false;
@@ -883,11 +892,22 @@ static void gameThreadFunc()
         bool isProbablyDemoVersion = false;
         
         // Run the main game loop
-        while (game_thread_running && current_game_mode != fheroes2::GameMode::QUIT_GAME) {
+        while ( game_thread_running ) {
             loopCount++;
+            
+            // Check if quit was requested from input system
+            if (fheroes2::libretro::LibretroInput::instance().isQuitRequested()) {
+                current_game_mode = fheroes2::GameMode::QUIT_GAME;
+            }
 
             switch ( current_game_mode ) {
             case fheroes2::GameMode::QUIT_GAME:
+                // Ensure LocalEvent and SDL pump loops exit immediately.
+                fheroes2::libretro::LibretroInput::instance().requestQuit();
+
+                // Request frontend shutdown, but dispatch it from the main libretro thread.
+                g_frontendShutdownRequested.store( true );
+                game_thread_running = false;
                 break;
             case fheroes2::GameMode::MAIN_MENU:
                 current_game_mode = Game::MainMenu( isFirstRun );
@@ -1118,6 +1138,11 @@ bool loadState(const void* data, size_t size)
     (void)data;
     (void)size;
     return false; // Not implemented yet
+}
+
+bool isGameThreadRunning()
+{
+    return game_thread_running;
 }
 
 } // namespace FHeroes2
